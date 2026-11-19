@@ -2,7 +2,7 @@
 // toasts, world-anchored labels, modals and the developer diagnostics panel.
 
 import { INGREDIENTS, PRODUCTS, SCENTS, CAMPAIGNS, UPGRADES, HOME_GOALS, DAY_LENGTH } from '../data.js';
-import { productionPanel, suppliesPanel, recipesPanel, upgradesPanel, marketingPanel, reportsPanel, staffPanel, orderCards, money, esc, starStr, skuSwatch } from './panels.js';
+import { productionPanel, suppliesPanel, recipesPanel, upgradesPanel, marketingPanel, reportsPanel, staffPanel, stockPanel, stockStripHtml, stockRows, orderCards, money, esc, starStr, skuSwatch } from './panels.js';
 import { queueBatch, cancelJob, stationProgress } from '../sim/production.js';
 import { orderSupplies, batchNeeds, setPrice, setSkuPaused, createVariant, getSku, ingredientFree, unlockLine } from '../sim/inventory.js';
 import { fulfillOrder, spawnOrder } from '../sim/orders.js';
@@ -24,6 +24,7 @@ import { LOCATION_ORDER, LOCATIONS, CHAIN } from '../data.js';
 
 const NAV = [
   { id: 'production', label: 'Production', ico: ICONS.production, title: 'Production', sub: 'Queue batches and watch your stations' },
+  { id: 'stock', label: 'Stock', ico: ICONS.stock, title: 'Stock', sub: 'What is on the shelf and what customers want' },
   { id: 'supplies', label: 'Supplies', ico: ICONS.supplies, title: 'Supplies', sub: 'Ingredients and packaging' },
   { id: 'recipes', label: 'Recipes', ico: ICONS.recipes, title: 'Recipe Book', sub: 'Products, formulas and prices' },
   { id: 'upgrades', label: 'Upgrades', ico: ICONS.upgrades, title: 'Workshop Upgrades', sub: 'Tools, storage and help' },
@@ -31,7 +32,7 @@ const NAV = [
   { id: 'reports', label: 'Reports', ico: ICONS.reports, title: 'Reports', sub: 'Money, service and reviews' },
   { id: 'staff', label: 'Staff', ico: ICONS.staff, title: 'Staff', sub: 'Unlocks with your first store', locked: true },
 ];
-const PANELS = { production: productionPanel, supplies: suppliesPanel, recipes: recipesPanel, upgrades: upgradesPanel, marketing: marketingPanel, reports: reportsPanel, staff: staffPanel, build: buildPanel, store: storePanel, display: displayPanel };
+const PANELS = { stock: stockPanel, production: productionPanel, supplies: suppliesPanel, recipes: recipesPanel, upgrades: upgradesPanel, marketing: marketingPanel, reports: reportsPanel, staff: staffPanel, build: buildPanel, store: storePanel, display: displayPanel };
 
 // Era II: the shop floor comes first; Build and Staff unlock.
 const STORE_NAV = [
@@ -65,13 +66,13 @@ const FIXTURES = {
   station0: { name: 'Stovetop', hint: 'Click to open Production', panel: 'production' },
   station1: { name: 'Hot plate & curing rack', hint: 'Click to open Production', panel: 'production' },
   pantry: { name: 'Ingredient pantry', hint: 'Click to order supplies', panel: 'supplies' },
-  shelf: { name: 'Finished-goods shelf', hint: 'Click to open the Recipe Book', panel: 'recipes' },
+  shelf: { name: 'Finished-goods shelf', hint: 'Click to see what is in stock', panel: 'stock' },
   packing: { name: 'Packing table', hint: 'Orders are packed and shipped here', panel: null },
   laptop: { name: 'Laptop', hint: 'Click for reports and reviews', panel: 'reports' },
 };
 const STORE_FIXTURES = {
   ...FIXTURES,
-  shelf: { name: 'Back stock', hint: 'Finished goods waiting for the shop floor', panel: 'production' },
+  shelf: { name: 'Back stock', hint: 'Finished goods waiting for the shop floor', panel: 'stock' },
   packing: { name: 'Packing table', hint: 'Online orders are packed here', panel: null },
   counter: { name: 'The till', hint: 'Click for the shop floor overview', panel: 'store' },
 };
@@ -146,7 +147,8 @@ export class GameUI {
     if (this.isStore && !this.game.state.milestone.chainReady) this.navList = this.navList.filter((n) => !n.chain);
     this.nav = el(`<nav class="nav ${this.navList.length > 9 ? 'long' : ''}">${this.navList.map((n) => `<button data-act="nav" data-id="${n.id}" class="${n.locked ? 'locked' : ''}" title="${n.title}"><span class="ico">${n.ico}</span>${n.label}</button>`).join('')}</nav>`);
     this.panel = el(`<aside class="panel" hidden><div class="panel-head"><div style="flex:1"><h2></h2><div class="sub"></div></div><button class="icon-btn" data-act="closepanel" title="Close">${ICONS.close}</button></div><div class="panel-body"></div></aside>`);
-    this.orders = el(`<aside class="orders"><div class="orders-head"><h2>${this.isStore ? 'Online orders' : 'Orders'}</h2><span class="chip" data-h="ordcount"></span></div><div class="orders-auto" hidden style="padding:8px 14px 0"><span class="toggle" data-act="auto"><i></i>${this.isStore ? 'Auto-fulfill when in stock' : 'Helper auto-fulfills'}</span></div><div class="orders-list"></div></aside>`);
+    this.orders = el(`<aside class="orders"><div class="orders-head"><h2>${this.isStore ? 'Online orders' : 'Orders'}</h2><span class="chip" data-h="ordcount"></span></div><div class="orders-auto" hidden style="padding:8px 14px 0"><span class="toggle" data-act="auto"><i></i>${this.isStore ? 'Auto-fulfill when in stock' : 'Helper auto-fulfills'}</span></div><div class="stock-strip" data-act="openstock" title="Open the Stock screen"></div><div class="orders-list"></div></aside>`);
+    this.stockStrip = this.orders.querySelector('.stock-strip');
     this.ordersList = this.orders.querySelector('.orders-list');
     this.ordCount = this.orders.querySelector('[data-h=ordcount]');
     this.autoWrap = this.orders.querySelector('.orders-auto');
@@ -303,6 +305,8 @@ export class GameUI {
         if (!Object.keys(this.cart).length) this.toast('👍', 'You already have enough for one batch of everything');
         sfx('click'); this.refresh(true); break;
       }
+      case 'restock': this._act('cartauto'); if (Object.keys(this.cart).length) this.openPanel('supplies'); break;
+      case 'openstock': sfx('open'); this.openPanel('stock'); break;
       case 'buy': { const r = result(orderSupplies(g, this.cart), 'coin'); if (r.ok) this.cart = {}; this.refresh(true); break; }
       case 'price': { const sku = getSku(s, id); setPrice(g, id, sku.price + Number(node.dataset.d)); sfx('click'); this.refresh(true); break; }
       case 'pause': {
@@ -708,6 +712,18 @@ export class GameUI {
       b.classList.toggle('on', b.dataset.id === this.panelId);
       b.classList.toggle('pulse', b.dataset.id === tutNav && this.panelId !== tutNav);
     });
+
+    // stock strip (top of the orders rail) + badge on the Stock nav button
+    const strip = stockStripHtml(s);
+    if (strip !== this.stripHtml) { this.stockStrip.innerHTML = strip; this.stripHtml = strip; }
+    const nShort = stockRows(s).filter((r) => r.state === 'short').length;
+    if (nShort !== this._nShort) {
+      this._nShort = nShort;
+      const nb = this.nav.querySelector('[data-id=stock]');
+      let dot = nb.querySelector('.dot');
+      if (nShort && !dot) { dot = el('<span class="dot"></span>'); nb.append(dot); }
+      if (dot) { if (nShort) dot.textContent = nShort; else dot.remove(); }
+    }
 
     // panel
     if (this.panelId) {

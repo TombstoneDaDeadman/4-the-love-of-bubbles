@@ -71,6 +71,90 @@ export function productionPanel(s) {
   return out;
 }
 
+// ---- Stock --------------------------------------------------------------------
+
+// For each recipe: what is on the shelf, what open orders still want, and what is cooking or queued.
+export function stockRows(s) {
+  const wanted = {}, coming = {};
+  for (const o of s.orders) if (o.status === 'open') for (const l of o.lines) wanted[l.skuId] = (wanted[l.skuId] || 0) + l.qty;
+  for (const j of s.queue) coming[j.skuId] = (coming[j.skuId] || 0) + j.units;
+  for (const st of s.stations) if (st.job) coming[st.job.skuId] = (coming[st.job.skuId] || 0) + st.job.units;
+  // In a shop, units already out on the shop floor displays (walk-in shoppers buy from these).
+  const display = {};
+  if (s.era === 'store' && s.store) for (const fu of s.store.furniture) for (const sl of fu.slots || []) if (sl.skuId && sl.stock) display[sl.skuId] = (display[sl.skuId] || 0) + sl.stock;
+  return s.skus
+    .filter((k) => !k.paused || s.goods[k.id] > 0 || wanted[k.id])
+    .map((sku) => {
+      const have = s.goods[sku.id] || 0, want = wanted[sku.id] || 0, cook = coming[sku.id] || 0, shown = display[sku.id] || 0;
+      const short = Math.max(0, want - have);
+      const state = short > 0 ? (short > cook ? 'short' : 'covered') : have === 0 ? 'out' : have - want < 3 ? 'low' : 'ok';
+      return { sku, have, want, cook, short, state, shown };
+    });
+}
+
+const STOCK_NOTE = {
+  short: (r) => `Need ${r.short} more`,
+  covered: (r) => `${r.cook} cooking`,
+  out: (r) => (r.cook ? `${r.cook} cooking` : 'Out of stock'),
+  low: (r) => (r.cook ? `${r.cook} cooking` : 'Running low'),
+  ok: (r) => (r.cook ? `${r.cook} cooking` : 'In stock'),
+};
+
+// Compact tiles shown at the top of the Orders rail, so stock sits right next to demand.
+export function stockStripHtml(s) {
+  const rows = stockRows(s);
+  const short = rows.filter((r) => r.state === 'short').length;
+  return `<div class="ss-head"><span class="ss-title">${ICONS.stock} ${s.era === 'store' ? 'Back stock' : 'On the shelf'}</span><span class="tiny">${goodsTotal(s)} / ${goodsCap(s)}</span>
+    ${short ? `<span class="chip bad">${short} short</span>` : ''}<span class="ss-more">Details ›</span></div>
+    <div class="ss-grid">${rows.map((r) => `<div class="ss-tile ${r.state}" title="${esc(r.sku.name)}: ${r.have} in stock${r.want ? `, ${r.want} wanted by open orders` : ''}${r.cook ? `, ${r.cook} cooking or queued` : ''}${r.shown ? `, ${r.shown} on shop displays` : ''}">
+      ${skuSwatch(r.sku, 'sm')}<b>${r.have}</b><span class="nm">${esc(SCENTS[r.sku.scentId].name)}${r.sku.tier ? ` · ${TIERS[r.sku.tier].name}` : ''}</span><span class="st">${STOCK_NOTE[r.state](r)}</span></div>`).join('')}</div>`;
+}
+
+export function stockPanel(s) {
+  const rows = stockRows(s);
+  const used = goodsTotal(s), cap = goodsCap(s);
+  const nShort = rows.filter((r) => r.state === 'short').length;
+  const nOut = rows.filter((r) => r.state === 'out' || r.state === 'low').length;
+  let out = `<div class="card"><div class="row"><div class="grow"><div class="title">${s.era === 'store' ? 'Back-room stock' : 'Finished-goods shelf'}</div><div class="muted">${used} of ${cap} spaces used</div></div>
+      ${nShort ? `<span class="chip bad">${nShort} can't fill orders</span>` : nOut ? `<span class="chip gold">${nOut} running low</span>` : `<span class="chip ok">All good</span>`}</div>
+    <div class="bar ${used / cap > 0.9 ? 'red' : 'gold'}"><i style="width:${Math.min(100, (used / cap) * 100)}%"></i></div>
+    ${used / cap > 0.9 ? `<div class="tiny">The shelf is nearly full. New batches can't be shelved until orders ship.</div>` : ''}</div>`;
+
+  out += `<div class="sect">Products <span>${s.era === 'store' ? 'back stock · online orders · cooking · on display' : 'in stock · wanted · cooking'}</span></div>`;
+  for (const r of rows) {
+    const needs = batchNeeds(s, r.sku);
+    const missing = Object.entries(needs).some(([id, q]) => s.ingredients[id] < q);
+    const full = s.queue.length >= MAX_QUEUE;
+    out += `<div class="card stock-row ${r.state}"><div class="row">${skuSwatch(r.sku)}<div class="grow"><div class="title">${esc(r.sku.name)}</div>
+        <div class="chips"><span class="chip ${r.state === 'short' ? 'bad' : r.state === 'ok' || r.state === 'covered' ? 'ok' : 'gold'}">${STOCK_NOTE[r.state](r)}</span>${r.sku.paused ? '<span class="chip">Not listed</span>' : ''}</div></div>
+        <div class="bignum">${r.have}</div></div>
+      <div class="stock-cols"><div><span class="tiny">${s.era === 'store' ? 'Back stock' : 'In stock'}</span><b>${r.have}</b></div><div><span class="tiny">Wanted</span><b class="${r.short ? 'neg' : ''}">${r.want}</b></div><div><span class="tiny">Cooking</span><b>${r.cook}</b></div>${s.era === 'store' ? `<div><span class="tiny">On display</span><b>${r.shown}</b></div>` : ''}</div>
+      <div class="row"><span class="tiny grow">One batch makes ${batchUnits(s, r.sku)} in ${Math.round(batchTime(s, r.sku))}s</span>
+        ${missing ? `<button class="btn sm ghost" data-act="buyfor" data-id="${r.sku.id}">Buy missing</button>` : ''}
+        <button class="btn sm teal" data-act="queue" data-id="${r.sku.id}" ${missing || full ? 'disabled' : ''}>${full ? 'Queue full' : missing ? 'Need supplies' : 'Make batch'}</button></div></div>`;
+  }
+  if (!rows.length) out += `<div class="empty">No recipes listed.</div>`;
+
+  // Ingredients: how many rounds (one batch of every listed recipe) the pantry can cover.
+  const round = {};
+  for (const sku of s.skus.filter((k) => !k.paused)) for (const [id, q] of Object.entries(batchNeeds(s, sku))) round[id] = (round[id] || 0) + q;
+  const ingIds = INGREDIENT_ORDER.filter((id) => round[id] || s.ingredients[id]);
+  const lowCount = ingIds.filter((id) => round[id] && s.ingredients[id] < round[id]).length;
+  out += `<div class="sect">Ingredients <span>pantry ${ingredientTotal(s)} / ${ingredientCap(s)}</span></div><div class="card" style="gap:10px">`;
+  for (const id of ingIds) {
+    const ing = INGREDIENTS[id], have = s.ingredients[id], need = round[id] || 0;
+    const incoming = s.deliveries.reduce((a, d) => a + (d.items[id] || 0), 0);
+    const pct = need ? Math.min(100, (have / (need * 3)) * 100) : 100;
+    const low = need && have < need;
+    out += `<div class="ing-row ${low ? 'low' : ''}"><span class="swatch sm" style="background:${ing.color}">${ing.icon}</span>
+      <div class="grow"><div class="row"><span class="grow" style="font-weight:800;font-size:13px">${ing.name}</span><b>${have}</b>${incoming ? `<span class="chip teal">+${incoming}</span>` : ''}</div>
+      <div class="bar ${low ? 'red' : pct < 50 ? 'gold' : 'green'}"><i style="width:${pct}%"></i></div></div></div>`;
+  }
+  out += `<div class="row"><span class="tiny grow">${lowCount ? `${lowCount} ingredient${lowCount > 1 ? 's' : ''} can't cover one batch of everything.` : 'Enough for at least one batch of everything.'}</span>
+    <button class="btn sm ${lowCount ? '' : 'ghost'}" data-act="restock">Restock</button></div></div>`;
+  return out;
+}
+
 // ---- Supplies ---------------------------------------------------------------
 
 export function suppliesPanel(s, ui) {

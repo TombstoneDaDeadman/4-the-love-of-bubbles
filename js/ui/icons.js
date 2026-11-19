@@ -11,6 +11,7 @@ export const ICONS = {
   upgrades: svg(`<path ${T} d="M14.700 6.300a4 4 0 0 0-5.200 5.200L4 17l3 3 5.500-5.500a4 4 0 0 0 5.200-5.200l-2.600 2.600-2.300-.7-.7-2.300z"/>`),
   marketing: svg(`<path ${T} d="M4 10v4h3l8 4.500V5.500L7 10z"/><path d="M18.500 9.500a3.500 3.500 0 0 1 0 5M7.500 14l.9 4.500h2.300l-.9-3.800"/>`),
   reports: svg(`<path d="M4 4v16h16"/><rect ${T} x="7.500" y="12" width="3" height="5" rx="1"/><rect ${T} x="12.200" y="8" width="3" height="9" rx="1"/><rect ${T} x="17" y="10.500" width="3" height="6.500" rx="1"/>`),
+  stock: svg(`<path d="M4 4v16M20 4v16M4 11.500h16M4 19.500h16"/><rect ${T} x="6.200" y="6.300" width="3.600" height="5.200" rx="1"/><rect ${T} x="10.800" y="7.300" width="3.200" height="4.200" rx="1"/><rect ${T} x="7" y="14.300" width="4.200" height="5.200" rx="1.200"/><rect ${T} x="12.400" y="15.300" width="3.400" height="4.200" rx="1"/>`),
   staff: svg(`<circle ${T} cx="9" cy="8.200" r="3.200"/><path ${T} d="M3 20a6 6 0 0 1 12 0z"/><circle cx="17.200" cy="9.500" r="2.400"/><path d="M16.500 14.300A4.800 4.800 0 0 1 21 19"/>`),
   cash: svg(`<circle ${T} cx="12" cy="12" r="8.500"/><path d="M12 7v10M14.600 9.600c-.6-1.300-5-1.500-5 .9 0 2.300 5.200 1 5.200 3.400 0 2.300-4.600 2.200-5.400.6"/>`),
   profit: svg(`<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>`),
