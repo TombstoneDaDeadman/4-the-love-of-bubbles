@@ -3,6 +3,16 @@
 Put the shopkeeper's rigged model here and the game uses it in place of the built-in founder.
 If nothing is here, or a file fails to load, the game quietly keeps the built-in founder.
 
+## No animations? That's fine
+
+If `founder.glb` has no animations but has a standard humanoid rig (Tripo and Mixamo rigs both
+qualify: bones named Hips, Spine, Head, LeftArm, LeftForeArm, LeftUpLeg, LeftLeg...), the game
+poses the rig itself with its own idle, walk, carry, work, reach, wave and cheer motions, and
+puts the bubble bottle in her hand. This is how the current `founder.glb` works. Animation
+files, if you add them, are used instead.
+
+The current `founder.glb` was converted from Tripo's FBX export (same mesh, rig and texture).
+
 ## Files
 
 | File | What it is |

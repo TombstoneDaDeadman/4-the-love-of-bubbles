@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createPoser, bubbleBottle } from './character.js';
 
 export const MODEL_DIR = 'models/';
 const ANIMS = ['idle', 'walk', 'carry', 'work', 'reach', 'wave', 'cheer'];
@@ -126,11 +127,102 @@ export function loadModel(name = 'founder') {
     const s = size.y > 0 ? HEIGHT / size.y : 1;
     const centre = box.getCenter(new THREE.Vector3());
     status.set(name, 'ready');
-    console.info(`[model] ${name}: animations ${Object.keys(clips).join(', ') || 'none'}`);
+    const rig = !Object.keys(clips).length && findRig(scene);
+    console.info(`[model] ${name}: ${rig ? 'no animations in the file; posing its rig with the game\'s animations' : `animations ${Object.keys(clips).join(', ') || 'none'}`}`);
     return { scene, clips, scale: s, offset: new THREE.Vector3(-centre.x * s, -box.min.y * s, -centre.z * s) };
   })();
   cache.set(name, p);
   return p;
+}
+
+// ---- Driving a standard humanoid rig with the game's own animation library ------------------
+// Tripo (and Mixamo) rigs share bone names: Hips, Spine, Spine1, Neck, Head, LeftArm,
+// LeftForeArm, LeftHand, LeftUpLeg, LeftLeg... When a model comes without animations, the
+// game poses these bones every frame with the same idle/walk/carry/work/wave/cheer motions the
+// built-in characters use, so every action in the game has a matching movement.
+const RIG_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+
+function findRig(model) {
+  const bones = {};
+  model.traverse((n) => {
+    if (!n.isBone) return;
+    for (const b of RIG_BONES) if (!bones[b] && new RegExp(`(^|[^A-Za-z])${b}$|mixamorig:?${b}$`).test(n.name)) bones[b] = n;
+  });
+  const need = ['Hips', 'Spine', 'Head', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+  return need.every((b) => bones[b]) ? bones : null;
+}
+
+function createRigDriver(model, bones, { armSpread = 0, bottle = null } = {}) {
+  model.updateMatrixWorld(true);
+  const modelInv = new THREE.Quaternion();
+  model.getWorldQuaternion(modelInv).invert();
+  const rest = {};
+  for (const [k, b] of Object.entries(bones)) {
+    const pw = new THREE.Quaternion();
+    b.parent.getWorldQuaternion(pw);
+    pw.premultiply(modelInv); // parent's rest rotation, in model space
+    rest[k] = { q0: b.quaternion.clone(), pw, pwInv: pw.clone().invert(), p0: b.position.clone() };
+  }
+  // Rest direction of each upper arm, to turn it from the T-pose down to the side.
+  const dir = (a, b) => {
+    const pa = bones[a].getWorldPosition(new THREE.Vector3()), pb = bones[b].getWorldPosition(new THREE.Vector3());
+    return pb.sub(pa).applyQuaternion(modelInv).normalize();
+  };
+  const down = new THREE.Vector3(0, -1, 0);
+  const hang = {
+    L: new THREE.Quaternion().setFromUnitVectors(dir('RightArm', 'RightForeArm'), down), // game "L" = -X side
+    R: new THREE.Quaternion().setFromUnitVectors(dir('LeftArm', 'LeftForeArm'), down),
+  };
+  const hangInv = { L: hang.L.clone().invert(), R: hang.R.clone().invert() };
+  const legHang = {
+    L: new THREE.Quaternion().setFromUnitVectors(dir('RightUpLeg', 'RightLeg'), down),
+    R: new THREE.Quaternion().setFromUnitVectors(dir('LeftUpLeg', 'LeftLeg'), down),
+  };
+  const legHangInv = { L: legHang.L.clone().invert(), R: legHang.R.clone().invert() };
+
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), tmp = new THREE.Quaternion();
+  // Rotate a bone by R (given in model axes, relative to its parent) on top of its rest pose.
+  const set = (k, R) => {
+    const r = rest[k]; if (!r) return;
+    tmp.copy(r.pwInv).multiply(R).multiply(r.pw);
+    bones[k].quaternion.copy(tmp).multiply(r.q0);
+  };
+  const euler = (x, y, z) => q.setFromEuler(e.set(x, y, z)).clone();
+  const baseY = model.position.y;
+  const bv = new THREE.Vector3(), hv = new THREE.Vector3(), fv = new THREE.Vector3();
+
+  return function apply(c) {
+    // Body bob and lean
+    model.position.y = baseY + c.bob * (HEIGHT / 1.74);
+    set('Spine', euler(c.lean * 0.5, c.twist * 0.5, 0));
+    if (bones.Spine1) set('Spine1', euler(c.lean * 0.5, c.twist * 0.5, 0));
+    set('Head', euler(c.headX, c.headY - c.twist * 0.6, 0));
+    // Legs: straighten from the rest stance, then swing
+    // (a slightly shorter stride: a skinned waist stretches less than the built-in characters' jointed one)
+    for (const [side, up, lo, hip, knee] of [['L', 'RightUpLeg', 'RightLeg', c.hipL * 0.7, c.kneeL * 0.85], ['R', 'LeftUpLeg', 'LeftLeg', c.hipR * 0.7, c.kneeR * 0.85]]) {
+      set(up, euler(hip, 0, 0).multiply(legHang[side]));
+      set(lo, legHangInv[side].clone().multiply(euler(knee, 0, 0)).multiply(legHang[side]));
+    }
+    // Arms: from the T-pose down to the sides (plus the spread), then the animation
+    const s = armSpread;
+    set('RightArm', euler(c.shL, 0, -(c.shLz + s)).multiply(hang.L));
+    set('RightForeArm', hangInv.L.clone().multiply(euler(c.elL, 0, 0)).multiply(hang.L));
+    set('LeftArm', euler(c.shR, 0, -(c.shRz - s)).multiply(hang.R));
+    set('LeftForeArm', hangInv.R.clone().multiply(euler(c.elR, 0, c.elRz)).multiply(hang.R));
+    // Bubble bottle: stands in the -X hand, along the forearm
+    if (bottle && bottle.visible) {
+      model.updateMatrixWorld(true);
+      bones.RightForeArm.getWorldPosition(fv);
+      (bones.RightHand || bones.RightForeArm).getWorldPosition(hv);
+      bv.copy(hv).sub(fv).normalize();
+      const parent = bottle.parent;
+      parent.worldToLocal(hv);
+      bottle.position.copy(hv);
+      const pq = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      bottle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bv.applyQuaternion(pq));
+      bottle.translateY(-0.02);
+    }
+  };
 }
 
 export function modelStatus(name = 'founder') { return status.get(name) || 'unknown'; }
@@ -139,7 +231,7 @@ export function modelStatus(name = 'founder') { return status.get(name) || 'unkn
 //         yaw: extra turn in radians if the model faces the wrong way, scale: 1 }
 // armSpread: radians to swing the upper arms away from the body on top of every animation,
 // for auto-rigged models whose arms hug the torso (0.15 is about 9 degrees).
-export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scale = 1, armSpread = 0 } = {}) {
+export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scale = 1, armSpread = 0, bottle: withBottle = false } = {}) {
   const root = new THREE.Group();
   root.add(fallback.root);
   // Where carried items sit: in front of the chest, like the procedural characters.
@@ -152,7 +244,7 @@ export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scal
 
   let model = null, mixer = null, actions = {}, current = null, currentAnim = null;
   let carried = null, carriedKey = null, cheerT = 0, dead = false;
-  let arms = [];
+  let arms = [], drive = null, poser = null, bottle = null;
   const fwd = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), addQ = new THREE.Quaternion();
 
   loadModel(name).then((m) => {
@@ -167,6 +259,13 @@ export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scal
     root.remove(fallback.root);
     root.add(holder);
     hands.visible = true;
+    const rigBones = !Object.keys(m.clips).length && findRig(model);
+    if (rigBones) {
+      poser = createPoser(withBottle);
+      if (withBottle) { bottle = bubbleBottle(); bottle.scale.setScalar(1.25 / m.scale); model.add(bottle); }
+      drive = createRigDriver(model, rigBones, { armSpread, bottle });
+      return;
+    }
     const ua = findUpperArms(model);
     arms = [[ua.L, 1], [ua.R, -1]].filter(([b]) => b).map(([bone, sign]) => ({ bone, sign, saved: bone.quaternion.clone() }));
     if (armSpread && arms.length < 2) console.warn('[model] could not find both upper-arm bones for armSpread');
@@ -214,6 +313,11 @@ export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scal
     isModel: () => !!model,
     update(dt, anim = 'idle') {
       if (!model) { fallback.update(dt, anim); return; }
+      if (drive) {
+        if (bottle) bottle.visible = !carried && (anim === 'idle' || anim === 'wave');
+        drive(poser.step(dt, anim, !!carried));
+        return;
+      }
       if (cheerT > 0) {
         cheerT -= dt;
         if (cheerT <= 0) currentAnim = '__'; // return to the normal animation below
@@ -225,6 +329,7 @@ export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scal
     },
     cheer() {
       if (!model) { fallback.cheer(); return; }
+      if (poser) { poser.cheer(); return; }
       if (!actions.cheer) return;
       currentAnim = null;
       play('cheer');

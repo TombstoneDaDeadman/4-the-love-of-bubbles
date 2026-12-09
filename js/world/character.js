@@ -128,7 +128,7 @@ function logoMaterial() {
 }
 
 // A corked glass bottle of rainbow bubble mix with foam at the top (built upright, origin at its base).
-function bubbleBottle() {
+export function bubbleBottle() {
   const g = new THREE.Group();
   const glass = new THREE.MeshStandardMaterial({ color: '#e8f4fa', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, depthWrite: false });
   const layers = ['#c9a8ef', '#f4b2d2', '#a9e3ec'];
@@ -351,12 +351,65 @@ export function createCharacter(opts = {}) {
   // Fewer draw calls: fuse the static pieces under each joint (a store holds 20+ people).
   if (o.compact !== false) compactChildren(root);
 
+  const poser = createPoser(!!bottle);
+  let blinkIn = 1.5 + Math.random() * 3, blinkT = 0;
+
+  let carried = null, carriedKey = null;
+
+  return {
+    root, hands, head,
+    update(dt, anim = 'idle') {
+      if (bottle) bottle.visible = !carried && (anim === 'idle' || anim === 'wave');
+      const cur = poser.step(dt, anim, !!carried);
+      legs[-1].hip.rotation.x = cur.hipL; legs[1].hip.rotation.x = cur.hipR;
+      legs[-1].knee.rotation.x = cur.kneeL; legs[1].knee.rotation.x = cur.kneeR;
+      arms[-1].shoulder.rotation.set(cur.shL, 0, -cur.shLz); arms[1].shoulder.rotation.set(cur.shR, 0, -cur.shRz);
+      arms[-1].elbow.rotation.x = cur.elL; arms[1].elbow.rotation.set(cur.elR, 0, cur.elRz);
+      torso.rotation.set(cur.lean, cur.twist, 0);
+      body.position.y = cur.bob;
+      head.rotation.set(cur.headX, cur.headY - cur.twist * 0.6, 0);
+      hair.rotation.x = -cur.bob * 1.2;
+      // blink
+      blinkIn -= dt;
+      if (blinkIn <= 0) { blinkIn = 2.2 + Math.random() * 3.5; blinkT = 0.13; }
+      if (blinkT > 0) blinkT -= dt;
+      const lid = blinkT > 0 ? 0.12 : 1;
+      for (const e of eyes) e.scale.y += (lid - e.scale.y) * Math.min(1, dt * 40);
+    },
+    cheer() { poser.cheer(); },
+    setCarry(key, factory) {
+      if (key === carriedKey) return;
+      if (carried) hands.remove(carried);
+      carried = null; carriedKey = key;
+      if (key && factory) { carried = factory(); hands.add(carried); }
+    },
+  };
+}
+
+export function founderLook(founder) {
+  const F = FOUNDER_OPTIONS;
+  const tee = founder.style !== 'apron';
+  return {
+    skin: F.skin[founder.skin] || F.skin[3],
+    hairColor: F.hairColor[founder.hairColor] || F.hairColor[0],
+    hairStyle: founder.hairStyle || 'bun',
+    top: F.outfit[founder.outfit] || F.outfit[0],
+    pants: tee ? '#34507e' : '#3f4a66', shoes: '#fbf6ee', apron: tee ? null : '#fbf3e4', detail: true, build: tee ? 'b' : 'a',
+    tee, glasses: !!founder.glasses, necklace: tee, watch: tee, bottle: tee,
+  };
+}
+
+// The shared animation library: joint angles for idle, walk, carry, work, reach, wave and cheer.
+// Used by the procedural characters and to drive a rigged 3D model's bones (modelChar.js).
+// Angles are for limbs hanging straight down from their pivots, character facing +Z.
+// "L" limbs are on the -X side, "R" on +X.
+export function createPoser(bottle = false) {
   const pose = { hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, shL: 0, shR: 0, shLz: 0, shRz: 0, elL: 0, elR: 0, elRz: 0, lean: 0, bob: 0, headX: 0, headY: 0, twist: 0 };
   const cur = { ...pose };
   let phase = Math.random() * 10, idleT = Math.random() * 10;
-  let blinkIn = 1.5 + Math.random() * 3, blinkT = 0, cheerT = 0;
+  let cheerT = 0;
 
-  function target(anim, dt) {
+  function target(anim, dt, carrying) {
     idleT += dt;
     const t = { ...pose };
     t.shLz = 0.07; t.shRz = -0.07;
@@ -393,7 +446,7 @@ export function createCharacter(opts = {}) {
       t.headY = Math.sin(idleT * 0.45) * 0.3;
       t.headX = Math.sin(idleT * 0.31) * 0.05;
       t.twist = Math.sin(idleT * 0.45) * 0.05;
-      if (bottle && !carried) {
+      if (bottle && !carrying) {
         // Proud shopkeeper pose: bottle raised in one hand, the other hand on her hip.
         t.shL = -0.5 + Math.sin(idleT * 1.1) * 0.03; t.shLz = 0.22; t.elL = -2.3;
         t.shR = 0.12; t.shRz = -0.72; t.elR = -0.25; t.elRz = -1.65;
@@ -409,60 +462,26 @@ export function createCharacter(opts = {}) {
     return t;
   }
 
-  let carried = null, carriedKey = null;
-
   return {
-    root, hands, head,
-    update(dt, anim = 'idle') {
+    cur,
+    step(dt, anim, carrying = false) {
       if (cheerT > 0) cheerT = Math.max(0, cheerT - dt);
-      if (bottle) bottle.visible = !carried && (anim === 'idle' || anim === 'wave');
-      const t = target(anim, dt);
+      const t = target(anim, dt, carrying);
       const k = 1 - Math.exp(-dt * 14);
       for (const key of Object.keys(cur)) cur[key] += (t[key] - cur[key]) * k;
-      legs[-1].hip.rotation.x = cur.hipL; legs[1].hip.rotation.x = cur.hipR;
-      legs[-1].knee.rotation.x = cur.kneeL; legs[1].knee.rotation.x = cur.kneeR;
-      arms[-1].shoulder.rotation.set(cur.shL, 0, -cur.shLz); arms[1].shoulder.rotation.set(cur.shR, 0, -cur.shRz);
-      arms[-1].elbow.rotation.x = cur.elL; arms[1].elbow.rotation.set(cur.elR, 0, cur.elRz);
-      torso.rotation.set(cur.lean, cur.twist, 0);
-      body.position.y = cur.bob;
-      head.rotation.set(cur.headX, cur.headY - cur.twist * 0.6, 0);
-      hair.rotation.x = -cur.bob * 1.2;
-      // blink
-      blinkIn -= dt;
-      if (blinkIn <= 0) { blinkIn = 2.2 + Math.random() * 3.5; blinkT = 0.13; }
-      if (blinkT > 0) blinkT -= dt;
-      const lid = blinkT > 0 ? 0.12 : 1;
-      for (const e of eyes) e.scale.y += (lid - e.scale.y) * Math.min(1, dt * 40);
+      return cur;
     },
     cheer() { cheerT = 0.9; },
-    setCarry(key, factory) {
-      if (key === carriedKey) return;
-      if (carried) hands.remove(carried);
-      carried = null; carriedKey = key;
-      if (key && factory) { carried = factory(); hands.add(carried); }
-    },
-  };
-}
-
-export function founderLook(founder) {
-  const F = FOUNDER_OPTIONS;
-  const tee = founder.style !== 'apron';
-  return {
-    skin: F.skin[founder.skin] || F.skin[3],
-    hairColor: F.hairColor[founder.hairColor] || F.hairColor[0],
-    hairStyle: founder.hairStyle || 'bun',
-    top: F.outfit[founder.outfit] || F.outfit[0],
-    pants: tee ? '#34507e' : '#3f4a66', shoes: '#fbf6ee', apron: tee ? null : '#fbf3e4', detail: true, build: tee ? 'b' : 'a',
-    tee, glasses: !!founder.glasses, necklace: tee, watch: tee, bottle: tee,
   };
 }
 
 // The founder: the rigged 3D model from models/ when there is one and the player picked it,
 // otherwise (and while it loads) the procedural character built from the creator options.
 export function createFounder(founder) {
-  const fallback = createCharacter(founderLook(founder));
+  const look = founderLook(founder);
+  const fallback = createCharacter(look);
   if (!FOUNDER_MODEL.enabled || founder.model === false) return fallback;
-  return createModelCharacter({ name: FOUNDER_MODEL.name, fallback, yaw: FOUNDER_MODEL.yaw, scale: FOUNDER_MODEL.scale, armSpread: FOUNDER_MODEL.armSpread });
+  return createModelCharacter({ name: FOUNDER_MODEL.name, fallback, yaw: FOUNDER_MODEL.yaw, scale: FOUNDER_MODEL.scale, armSpread: FOUNDER_MODEL.armSpread, bottle: look.bottle });
 }
 
 export const HELPER_LOOK = { skin: '#eabf9f', hairColor: '#6a3e1f', hairStyle: 'short', top: '#7fc7c0', pants: '#6b5a4a', shoes: '#e9e2d6', apron: '#cfe0d2', build: 'b' };
