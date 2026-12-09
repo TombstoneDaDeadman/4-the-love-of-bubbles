@@ -154,6 +154,14 @@ export const FOUNDER_OPTIONS = {
   style: ['tee', 'apron'],
 };
 
+// Optional rigged 3D founder model (e.g. made in Tripo 3D). Put founder.glb, plus any
+// founder-walk.glb / founder-idle.glb / ... animation files, in the models/ folder.
+// If the files are not there the game uses the procedural founder. See models/README.md.
+// yaw: turn her (in radians, Math.PI = half a turn) if she faces away from the camera.
+// armSpread: swing her arms out from her sides on top of every animation (radians; 0.25 is
+// about 14 degrees), for auto-rigged models whose arms hug or clip into the body.
+export const FOUNDER_MODEL = { enabled: true, name: 'founder', yaw: 0, scale: 1, armSpread: 0.25 };
+
 // ============================================================================
 // Era II: the first retail store (Milestone 3)
 // ============================================================================

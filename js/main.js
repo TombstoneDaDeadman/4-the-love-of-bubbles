@@ -7,6 +7,7 @@ import { StoreWorld } from './world/store.js';
 import { openStore } from './sim/store.js';
 import { swapTo, openBranch } from './sim/chain.js';
 import { Game, newGameState, DEFAULT_FOUNDER } from './sim/core.js';
+import { loadModel, modelStatus } from './world/modelChar.js';
 import { tick } from './sim/business.js';
 import { saveGame, loadGame, hasSave, clearSave } from './sim/save.js';
 import { GameUI } from './ui/ui.js';
@@ -149,6 +150,7 @@ function showCreator() {
     <h2>Meet the founder</h2>
     <p class="muted" style="margin-top:-8px">Every jar starts with someone who cares. Who is running this kitchen?</p>
     <div><label for="fname">Your name</label><input id="fname" type="text" maxlength="14" placeholder="Type your name" value="${founder.name.replace(/"/g, '&quot;')}" autocomplete="off"></div>
+    ${modelStatus() === 'ready' ? `<div><label>Look</label><div class="pick">${[[1, '3D model'], [0, 'Classic']].map(([v, n]) => `<button data-k="model" data-v="${v}" class="${Number(founder.model !== false) === v ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : ''}
     <div><label>Skin tone</label>${sw('skin', F.skin)}</div>
     <div><label>Hair</label><div class="pick">${F.hairStyle.map((h) => `<button data-k="hairStyle" data-v="${h}" class="${founder.hairStyle === h ? 'on' : ''}">${styleNames[h]}</button>`).join('')}</div></div>
     <div><label>Hair colour</label>${sw('hairColor', F.hairColor)}</div>
@@ -165,7 +167,7 @@ function showCreator() {
     if (k) {
       const v = k.dataset.v;
       const key = k.dataset.k;
-      founder[key] = key === 'hairStyle' || key === 'style' ? v : key === 'glasses' ? v === '1' : Number(v);
+      founder[key] = key === 'hairStyle' || key === 'style' ? v : key === 'glasses' || key === 'model' ? v === '1' : Number(v);
       sfx('click'); apply();
       const name = panel.querySelector('#fname').value;
       panel.innerHTML = render();
@@ -176,6 +178,13 @@ function showCreator() {
       clearSave(storage);
       startGame(newGameState({ ...founder, name: founder.name.trim() || 'Founder' }));
     }
+  });
+  // Offer the 3D model / classic choice once the model files have loaded.
+  loadModel().then((m) => {
+    if (!m || app.mode !== 'creator' || !panel.isConnected) return;
+    const name = panel.querySelector('#fname').value;
+    panel.innerHTML = render();
+    panel.querySelector('#fname').value = name;
   });
   setTimeout(() => { const i = panel.querySelector('#fname'); if (i && !narrow) i.focus(); }, 400);
 }
