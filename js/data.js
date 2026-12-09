@@ -149,8 +149,9 @@ export const REVIEW_TEXT = {
 export const FOUNDER_OPTIONS = {
   skin: ['#f6d7c0', '#eabf9f', '#d49b73', '#b97a50', '#8c5a3a', '#5e3b26'],
   hairColor: ['#1c1412', '#3b2416', '#6a3e1f', '#a8672e', '#d9b36a', '#8a8f98', '#b23a48'],
-  hairStyle: ['bun', 'afro', 'long', 'bob', 'braids', 'short'],
-  outfit: ['#e98fa5', '#7fc7c0', '#b39ddb', '#f2b866', '#8fb7e8', '#f4f0e8'],
+  hairStyle: ['puff', 'bun', 'afro', 'long', 'bob', 'braids', 'short'],
+  outfit: ['#e98fa5', '#7fc7c0', '#b39ddb', '#f2b866', '#8fb7e8', '#f4f0e8', '#8657c4'],
+  style: ['tee', 'apron'],
 };
 
 // ============================================================================
