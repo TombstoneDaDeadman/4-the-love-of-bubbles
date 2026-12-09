@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { mat, sphere, cyl, box, at, PAL, compactChildren } from './kit.js';
-import { FOUNDER_OPTIONS } from '../data.js';
+import { FOUNDER_OPTIONS, FOUNDER_MODEL } from '../data.js';
+import { createModelCharacter } from './modelChar.js';
 
 const HEIGHT = 1.68;
 
@@ -454,6 +455,14 @@ export function founderLook(founder) {
     pants: tee ? '#34507e' : '#3f4a66', shoes: '#fbf6ee', apron: tee ? null : '#fbf3e4', detail: true, build: tee ? 'b' : 'a',
     tee, glasses: !!founder.glasses, necklace: tee, watch: tee, bottle: tee,
   };
+}
+
+// The founder: the rigged 3D model from models/ when there is one and the player picked it,
+// otherwise (and while it loads) the procedural character built from the creator options.
+export function createFounder(founder) {
+  const fallback = createCharacter(founderLook(founder));
+  if (!FOUNDER_MODEL.enabled || founder.model === false) return fallback;
+  return createModelCharacter({ name: FOUNDER_MODEL.name, fallback, yaw: FOUNDER_MODEL.yaw, scale: FOUNDER_MODEL.scale, armSpread: FOUNDER_MODEL.armSpread });
 }
 
 export const HELPER_LOOK = { skin: '#eabf9f', hairColor: '#6a3e1f', hairStyle: 'short', top: '#7fc7c0', pants: '#6b5a4a', shoes: '#e9e2d6', apron: '#cfe0d2', build: 'b' };

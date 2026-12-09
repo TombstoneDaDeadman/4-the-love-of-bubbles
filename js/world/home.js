@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { mat, PAL, box, cyl, sphere, at, group, productMesh, cardboardBox, crate, plant, woodFloorTexture, tileTexture, rugTexture, signTexture, screenTexture, wallTexture, outsideTexture, groundTexture, sprites, sprite } from './kit.js';
-import { createCharacter, founderLook, HELPER_LOOK } from './character.js';
+import { createCharacter, createFounder, HELPER_LOOK } from './character.js';
 import { INGREDIENTS, HOME_INGREDIENT_ORDER as INGREDIENT_ORDER, PRODUCTS, SCENTS, POINTS, DAY_LENGTH } from '../data.js';
 import { clutterLevel } from '../sim/business.js';
 import { stationProgress } from '../sim/production.js';
@@ -555,8 +555,7 @@ export class HomeWorld {
   }
   _char(actor) {
     if (!this.chars[actor.id]) {
-      const look = actor.id === 'founder' ? founderLook(this.game.state.founder) : HELPER_LOOK;
-      const c = createCharacter(look);
+      const c = actor.id === 'founder' ? createFounder(this.game.state.founder) : createCharacter(HELPER_LOOK);
       c.root.position.set(actor.x, 0, actor.z);
       c.root.rotation.y = actor.face;
       this.root.add(c.root);

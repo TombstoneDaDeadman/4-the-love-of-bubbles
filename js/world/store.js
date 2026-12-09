@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { mat, PAL, box, cyl, sphere, at, group, productMesh, cardboardBox, crate, plant, woodFloorTexture, signTexture, screenTexture, wallTexture, groundTexture, sprites, sprite, compactStatic, disposeMerged } from './kit.js';
-import { createCharacter, founderLook, HELPER_LOOK } from './character.js';
+import { createCharacter, createFounder, HELPER_LOOK } from './character.js';
 import { HomeWorld } from './home.js';
 import { INGREDIENTS, INGREDIENT_ORDER, PRODUCTS, SCENTS, STORE_POINTS, STORE_GRID, STORE_ROWS, FURNITURE, DAY_LENGTH, PEOPLE, STORE_FIXED, STORE_RESERVED, LOCATIONS } from '../data.js';
 import { footprint, furnitureCenter } from '../sim/path.js';
@@ -722,8 +722,7 @@ export class StoreWorld {
     let c = this.chars[actor.id];
     if (c && c.key !== key) { this.root.remove(c.root); c = null; }
     if (!c) {
-      const look = actor.id === 'founder' ? founderLook(s.founder) : lookFor(rec ? rec.look : 'helper', { apron: ROLE_APRON[rec ? rec.role : 'associate'] });
-      c = createCharacter(look);
+      c = actor.id === 'founder' ? createFounder(s.founder) : createCharacter(lookFor(rec ? rec.look : 'helper', { apron: ROLE_APRON[rec ? rec.role : 'associate'] }));
       c.key = key;
       c.root.position.set(actor.x, 0, actor.z); c.root.rotation.y = actor.face;
       this.root.add(c.root);
