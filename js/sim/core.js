@@ -57,13 +57,16 @@ export function newActor(id, point) {
   return { id, x: p.x, z: p.z, face: p.face, task: null, anim: 'idle', carrying: null };
 }
 
+// Default founder look, modelled on the real shop owner: curly puff, glasses and the purple logo tee.
+export const DEFAULT_FOUNDER = { skin: 4, hairStyle: 'puff', hairColor: 1, outfit: 6, style: 'tee', glasses: true };
+
 export function newGameState(founder = {}, seed = (Date.now() & 0x7fffffff)) {
   const state = {
     version: SAVE_VERSION,
     era: 'home',
     seed,
     nextId: 0,
-    founder: { name: 'Founder', skin: 3, hairStyle: 'bun', hairColor: 1, outfit: 0, ...founder },
+    founder: { name: 'Founder', ...DEFAULT_FOUNDER, ...founder },
     time: { day: 1, t: 0, total: 0, speed: 1, paused: false },
     cash: 0,
     ledger: { sum: 0, entries: [], lifetime: {}, today: { revenue: 0, expenses: 0, cats: {} }, days: [] },

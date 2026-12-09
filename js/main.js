@@ -6,7 +6,7 @@ import { HomeWorld } from './world/home.js';
 import { StoreWorld } from './world/store.js';
 import { openStore } from './sim/store.js';
 import { swapTo, openBranch } from './sim/chain.js';
-import { Game, newGameState } from './sim/core.js';
+import { Game, newGameState, DEFAULT_FOUNDER } from './sim/core.js';
 import { tick } from './sim/business.js';
 import { saveGame, loadGame, hasSave, clearSave } from './sim/save.js';
 import { GameUI } from './ui/ui.js';
@@ -130,7 +130,7 @@ function showTitleGuide(chapter = 'home') {
 
 function showCreator() {
   app.mode = 'creator';
-  const founder = { name: '', skin: 3, hairStyle: 'bun', hairColor: 1, outfit: 0 };
+  const founder = { name: '', ...DEFAULT_FOUNDER };
   const state = newGameState({ ...founder, name: 'Founder' });
   state.time.paused = true;
   state.goods.sku1 = 6; state.goods.sku2 = 8; state.goods.sku3 = 6;
@@ -144,7 +144,7 @@ function showCreator() {
   app.world.forceAnim = 'wave';
   const F = FOUNDER_OPTIONS;
   const sw = (key, list) => `<div class="swatches">${list.map((c, i) => `<button data-k="${key}" data-v="${i}" style="background:${c}" class="${founder[key] === i ? 'on' : ''}" aria-label="${key} ${i + 1}"></button>`).join('')}</div>`;
-  const styleNames = { bun: 'Top bun', afro: 'Afro', long: 'Long', bob: 'Bob', braids: 'Braids', short: 'Short' };
+  const styleNames = { puff: 'Curly puff', bun: 'Top bun', afro: 'Afro', long: 'Long', bob: 'Bob', braids: 'Braids', short: 'Short' };
   const render = () => `
     <h2>Meet the founder</h2>
     <p class="muted" style="margin-top:-8px">Every jar starts with someone who cares. Who is running this kitchen?</p>
@@ -152,7 +152,8 @@ function showCreator() {
     <div><label>Skin tone</label>${sw('skin', F.skin)}</div>
     <div><label>Hair</label><div class="pick">${F.hairStyle.map((h) => `<button data-k="hairStyle" data-v="${h}" class="${founder.hairStyle === h ? 'on' : ''}">${styleNames[h]}</button>`).join('')}</div></div>
     <div><label>Hair colour</label>${sw('hairColor', F.hairColor)}</div>
-    <div><label>Favourite top</label>${sw('outfit', F.outfit)}</div>
+    <div><label>Outfit</label><div class="pick">${[['tee', 'Logo tee'], ['apron', 'Apron']].map(([v, n]) => `<button data-k="style" data-v="${v}" class="${founder.style === v ? 'on' : ''}">${n}</button>`).join('')}${[[1, 'Glasses'], [0, 'No glasses']].map(([v, n]) => `<button data-k="glasses" data-v="${v}" class="${Number(founder.glasses) === v ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    <div><label>Favourite colour</label>${sw('outfit', F.outfit)}</div>
     <div class="row" style="margin-top:4px"><button class="btn ghost" data-c="back">Back</button><button class="btn lg grow" data-c="go">Open for business</button></div>`;
   const panel = el(`<div class="creator">${render()}</div>`);
   uiRoot.append(panel);
@@ -163,7 +164,8 @@ function showCreator() {
     const k = e.target.closest('[data-k]'), c = e.target.closest('[data-c]');
     if (k) {
       const v = k.dataset.v;
-      founder[k.dataset.k] = k.dataset.k === 'hairStyle' ? v : Number(v);
+      const key = k.dataset.k;
+      founder[key] = key === 'hairStyle' || key === 'style' ? v : key === 'glasses' ? v === '1' : Number(v);
       sfx('click'); apply();
       const name = panel.querySelector('#fname').value;
       panel.innerHTML = render();

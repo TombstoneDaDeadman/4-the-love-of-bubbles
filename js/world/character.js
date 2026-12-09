@@ -1,6 +1,8 @@
 // Procedural stylised characters with believable proportions (~7.3 heads tall), built from
 // lathe-turned body shapes, with a small reusable animation library:
 // idle, walk, carry, work, reach, wave, plus blinking and a short "cheer" emote.
+// The founder can also wear glasses, a "For the Love of Bubbles" ringer tee, a necklace and a
+// watch, and holds a bubble bottle while standing idle.
 
 import * as THREE from 'three';
 import { mat, sphere, cyl, box, at, PAL, compactChildren } from './kit.js';
@@ -61,6 +63,19 @@ function buildHair(style, color, R) {
     cap();
     blob(1.18, 0, -0.28, -0.3, 1, 0.9, 0.86);
     for (const s of [-1, 1]) blob(0.5, s * 0.82, -0.55, 0.12, 0.62, 1.5, 0.95);
+  } else if (style === 'puff') {
+    // Natural curls pulled up into a high puff, with a curly hairline.
+    cap();
+    const curls = 30;
+    let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    blob(0.82, 0, 1.18, -0.16, 1.12, 0.86, 1.02);
+    for (let i = 0; i < curls; i++) {
+      const a = i * 2.39996, up = rnd();
+      const rr = 0.55 + 0.35 * rnd();
+      blob(0.24 + 0.12 * rnd(), Math.cos(a) * rr, 1.05 + up * 0.62 - rr * 0.18, -0.16 + Math.sin(a) * rr * 0.9);
+    }
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (0.18 + i * 0.107); blob(0.2, Math.cos(a) * 0.9, 0.5 + Math.sin(a) * 0.32, Math.sin(a) * 0.62 + 0.08); }
+    for (const s of [-1, 1]) { blob(0.26, s * 0.88, 0.22, -0.12); blob(0.22, s * 0.78, 0.05, -0.42); }
   } else if (style === 'braids') {
     cap();
     const bead = mat(PAL.gold, { metalness: 0.5, roughness: 0.35 });
@@ -77,10 +92,62 @@ function buildHair(style, color, R) {
   return g;
 }
 
+// "For the Love of Bubbles" chest print: white lettering with a purple outline on a soap cloud.
+let logoMat = null;
+function logoMaterial() {
+  if (logoMat) return logoMat;
+  const c = document.createElement('canvas');
+  c.width = 320; c.height = 384;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const draw = () => {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#eee8fb';
+    for (const [x, y, r] of [[70, 250, 52], [125, 222, 62], [195, 220, 64], [252, 252, 50], [160, 278, 62], [95, 292, 40], [230, 296, 38]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const line = (txt, y, size, font) => {
+      g.font = `${font} ${size}px "Fraunces", Georgia, serif`;
+      g.lineWidth = size * 0.2; g.strokeStyle = '#4b2c80'; g.strokeText(txt, 160, y);
+      g.fillStyle = '#ffffff'; g.fillText(txt, 160, y);
+    };
+    line('For the', 118, 50, 'italic 700');
+    line('Love of', 180, 66, 'italic 700');
+    line('Bubbles', 252, 72, '700');
+    g.strokeStyle = 'rgba(150,200,235,0.9)'; g.lineWidth = 4;
+    for (const [x, y, r] of [[40, 150, 14], [280, 130, 18], [290, 320, 12], [30, 320, 10], [250, 70, 10]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#f08fb0';
+    g.font = '28px sans-serif'; g.fillText('\u2665', 262, 92);
+    tex.needsUpdate = true;
+  };
+  draw();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  logoMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+  return logoMat;
+}
+
+// A corked glass bottle of rainbow bubble mix with foam at the top (built upright, origin at its base).
+function bubbleBottle() {
+  const g = new THREE.Group();
+  const glass = new THREE.MeshStandardMaterial({ color: '#e8f4fa', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, depthWrite: false });
+  const layers = ['#c9a8ef', '#f4b2d2', '#a9e3ec'];
+  layers.forEach((col, i) => g.add(at(cyl(0.033, 0.033, 0.045, mat(col, { roughness: 0.25, emissive: col, emissiveIntensity: 0.15 }), 14), 0, 0.025 + i * 0.045, 0)));
+  const foam = mat('#ffffff', { roughness: 0.6 });
+  g.add(at(sphere(0.02, foam, 10), 0.01, 0.15, 0.005), at(sphere(0.016, foam, 10), -0.012, 0.148, -0.006));
+  const body = cyl(0.037, 0.037, 0.16, glass, 16); body.userData.keep = true; body.castShadow = false;
+  g.add(at(body, 0, 0.08, 0));
+  const shoulder = sphere(0.037, glass, 14); shoulder.scale.y = 0.55; shoulder.userData.keep = true;
+  g.add(at(shoulder, 0, 0.16, 0));
+  g.add(at(cyl(0.016, 0.018, 0.045, glass, 12), 0, 0.19, 0));
+  g.add(at(cyl(0.015, 0.013, 0.028, mat('#b98a5c', { roughness: 0.9 }), 10), 0, 0.222, 0));
+  for (const m of g.children) m.userData.keep = true;
+  return g;
+}
+
 export function createCharacter(opts = {}) {
   const o = {
     skin: '#b97a50', hairColor: '#1c1412', hairStyle: 'bun', top: '#e98fa5', pants: '#44506b', shoes: '#f4efe6',
-    apron: null, detail: false, build: 'a', scale: 1, ...opts,
+    apron: null, detail: false, build: 'a', scale: 1, glasses: false, tee: false, necklace: false, watch: false, bottle: false, ...opts,
   };
   const root = new THREE.Group();
   const body = new THREE.Group(); // bobs and leans
@@ -129,9 +196,28 @@ export function createCharacter(opts = {}) {
   const hem = new THREE.Mesh(new THREE.TorusGeometry(B ? 0.146 : 0.152, 0.012, 8, 24), topDark);
   hem.rotation.x = Math.PI / 2; hem.scale.y = 0.7; hem.castShadow = true;
   torso.add(at(hem, 0, 0.058, 0));
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.016, 8, 20), topDark);
+  const trimMat = o.tee ? mat('#f8f5fb', { roughness: 0.8 }) : topDark; // ringer tee: white collar and cuffs
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.058, o.tee ? 0.019 : 0.016, 8, 20), trimMat);
   collar.rotation.x = Math.PI / 2; collar.castShadow = true;
   torso.add(at(collar, 0, 0.578, 0.004));
+
+  if (o.tee) {
+    // Brand logo printed on the chest: a tapered strip that follows the torso's curve.
+    const r0 = B ? 0.152 : 0.13, r1 = B ? 0.175 : 0.16, th = 1.3;
+    const logo = new THREE.Mesh(new THREE.CylinderGeometry(r1 + 0.004, r0 + 0.004, 0.19, 18, 1, true, -th / 2, th), logoMaterial());
+    logo.scale.z = 0.68; logo.userData.keep = true; logo.castShadow = false; logo.renderOrder = 1;
+    torso.add(at(logo, 0, 0.36, 0));
+  }
+  if (o.necklace) {
+    const gold = mat(PAL.gold, { metalness: 0.7, roughness: 0.25 });
+    const fz = B ? 0.112 : 0.104;
+    const curve = new THREE.CatmullRomCurve3([[-0.055, 0.6, 0.02], [-0.06, 0.565, 0.06], [-0.035, 0.515, fz - 0.004], [0, 0.495, fz], [0.035, 0.515, fz - 0.004], [0.06, 0.565, 0.06], [0.055, 0.6, 0.02]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const chain = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.0032, 5), gold);
+    chain.castShadow = false;
+    torso.add(chain);
+    const pendant = sphere(0.012, gold, 8); pendant.scale.set(1, 1.2, 0.5);
+    torso.add(at(pendant, 0, 0.48, fz + 0.004));
+  }
 
   if (o.apron) {
     const am = mat(o.apron, { roughness: 0.9 });
@@ -199,25 +285,59 @@ export function createCharacter(opts = {}) {
   const smile = new THREE.Mesh(new THREE.TorusGeometry(R * 0.21, R * 0.034, 6, 14, Math.PI * 0.78), mat(o.detail ? '#a8444e' : '#8a3b3f', { roughness: 0.5 }));
   smile.rotation.z = Math.PI * 1.11;
   head.add(at(smile, 0, -R * 0.37, R * 0.87));
+  if (o.glasses) {
+    // Dark rectangular frames: two rims, a bridge and arms back to the ears.
+    const fm = mat('#221719', { roughness: 0.4 });
+    const lens = new THREE.MeshStandardMaterial({ color: '#dfe9f0', transparent: true, opacity: 0.16, roughness: 0.1, depthWrite: false });
+    for (const s of [-1, 1]) {
+      const cx = s * R * 0.39, cy = R * 0.06, z = R * 1.0, w = R * 0.56, h = R * 0.38, t = R * 0.07;
+      head.add(at(box(w, t, t, fm), cx, cy + h / 2, z));
+      head.add(at(box(w * 0.94, t * 0.8, t, fm), cx, cy - h / 2, z - R * 0.01));
+      head.add(at(box(t, h, t, fm), cx + s * w / 2, cy, z - R * 0.02));
+      head.add(at(box(t * 0.85, h * 0.9, t, fm), cx - s * w / 2, cy, z));
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lens); pane.castShadow = false; pane.userData.keep = true;
+      head.add(at(pane, cx, cy, z + R * 0.005));
+      const arm = box(t * 0.8, t * 0.8, R * 0.95, fm);
+      head.add(at(arm, s * R * 0.92, cy + h * 0.35, z - R * 0.5));
+    }
+    head.add(at(box(R * 0.2, R * 0.05, R * 0.05, fm), 0, R * 0.12, R * 1.0));
+  }
   const hair = buildHair(o.hairStyle, o.hairColor, R);
   head.add(hair);
 
   // Arms: sleeve, forearm, hand with a thumb
   const arms = {};
   for (const s of [-1, 1]) {
-    const shoulder = limb(0.27, 0.06, 0.05, top);
+    const shoulder = limb(0.27, 0.06, 0.05, o.tee ? skin : top);
+    if (o.tee) shoulder.add(limb(0.13, 0.068, 0.062, top)); // short sleeve over a bare upper arm
     shoulder.position.set(s * (B ? 0.215 : 0.2), 0.5, 0);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.011, 6, 16), topDark);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(o.tee ? 0.062 : 0.05, o.tee ? 0.013 : 0.011, 6, 16), trimMat);
     cuff.rotation.x = Math.PI / 2; cuff.castShadow = true;
-    shoulder.add(at(cuff, 0, -0.265, 0));
+    shoulder.add(at(cuff, 0, o.tee ? -0.135 : -0.265, 0));
     const elbow = limb(0.25, 0.044, 0.036, skin);
     elbow.position.y = -0.27;
     const hand = sphere(0.046, skin, 12); hand.scale.set(0.8, 1.15, 1);
     elbow.add(at(hand, 0, -0.29, 0.005));
     elbow.add(at(sphere(0.018, skin, 8), -s * 0.03, -0.275, 0.03));
+    if (o.watch && s === 1) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.009, 6, 16), mat('#17171a', { roughness: 0.5 }));
+      band.rotation.x = Math.PI / 2; band.castShadow = false;
+      elbow.add(at(band, 0, -0.23, 0));
+      const face = cyl(0.017, 0.017, 0.008, mat('#2a2a2e', { roughness: 0.3, metalness: 0.4 }), 12);
+      face.rotation.x = Math.PI / 2;
+      elbow.add(at(face, 0, -0.23, 0.044));
+    }
     shoulder.add(elbow);
     torso.add(shoulder);
     arms[s] = { shoulder, elbow };
+  }
+  // Bubble bottle held in the left hand while idle (hidden while working or carrying).
+  let bottle = null;
+  if (o.bottle) {
+    bottle = bubbleBottle();
+    bottle.position.set(0.01, -0.3, 0.04);
+    bottle.rotation.x = Math.PI; bottle.scale.setScalar(1.25);
+    arms[-1].elbow.add(bottle);
   }
 
   // Where carried items sit
@@ -230,7 +350,7 @@ export function createCharacter(opts = {}) {
   // Fewer draw calls: fuse the static pieces under each joint (a store holds 20+ people).
   if (o.compact !== false) compactChildren(root);
 
-  const pose = { hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, shL: 0, shR: 0, shLz: 0, shRz: 0, elL: 0, elR: 0, lean: 0, bob: 0, headX: 0, headY: 0, twist: 0 };
+  const pose = { hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, shL: 0, shR: 0, shLz: 0, shRz: 0, elL: 0, elR: 0, elRz: 0, lean: 0, bob: 0, headX: 0, headY: 0, twist: 0 };
   const cur = { ...pose };
   let phase = Math.random() * 10, idleT = Math.random() * 10;
   let blinkIn = 1.5 + Math.random() * 3, blinkT = 0, cheerT = 0;
@@ -272,7 +392,14 @@ export function createCharacter(opts = {}) {
       t.headY = Math.sin(idleT * 0.45) * 0.3;
       t.headX = Math.sin(idleT * 0.31) * 0.05;
       t.twist = Math.sin(idleT * 0.45) * 0.05;
+      if (bottle && !carried) {
+        // Proud shopkeeper pose: bottle raised in one hand, the other hand on her hip.
+        t.shL = -0.5 + Math.sin(idleT * 1.1) * 0.03; t.shLz = 0.22; t.elL = -2.3;
+        t.shR = 0.12; t.shRz = -0.72; t.elR = -0.25; t.elRz = -1.65;
+        t.headY *= 0.5;
+      }
     }
+    if (anim === 'wave' && bottle) { t.shL = -0.5; t.shLz = 0.22; t.elL = -2.3; }
     if (cheerT > 0) {
       const k = Math.sin((1 - cheerT / 0.9) * Math.PI);
       t.shL = t.shR = -2.75; t.shLz = 0.35; t.shRz = -0.35; t.elL = t.elR = -0.25;
@@ -287,13 +414,14 @@ export function createCharacter(opts = {}) {
     root, hands, head,
     update(dt, anim = 'idle') {
       if (cheerT > 0) cheerT = Math.max(0, cheerT - dt);
+      if (bottle) bottle.visible = !carried && (anim === 'idle' || anim === 'wave');
       const t = target(anim, dt);
       const k = 1 - Math.exp(-dt * 14);
       for (const key of Object.keys(cur)) cur[key] += (t[key] - cur[key]) * k;
       legs[-1].hip.rotation.x = cur.hipL; legs[1].hip.rotation.x = cur.hipR;
       legs[-1].knee.rotation.x = cur.kneeL; legs[1].knee.rotation.x = cur.kneeR;
       arms[-1].shoulder.rotation.set(cur.shL, 0, -cur.shLz); arms[1].shoulder.rotation.set(cur.shR, 0, -cur.shRz);
-      arms[-1].elbow.rotation.x = cur.elL; arms[1].elbow.rotation.x = cur.elR;
+      arms[-1].elbow.rotation.x = cur.elL; arms[1].elbow.rotation.set(cur.elR, 0, cur.elRz);
       torso.rotation.set(cur.lean, cur.twist, 0);
       body.position.y = cur.bob;
       head.rotation.set(cur.headX, cur.headY - cur.twist * 0.6, 0);
@@ -317,12 +445,14 @@ export function createCharacter(opts = {}) {
 
 export function founderLook(founder) {
   const F = FOUNDER_OPTIONS;
+  const tee = founder.style !== 'apron';
   return {
     skin: F.skin[founder.skin] || F.skin[3],
     hairColor: F.hairColor[founder.hairColor] || F.hairColor[0],
     hairStyle: founder.hairStyle || 'bun',
     top: F.outfit[founder.outfit] || F.outfit[0],
-    pants: '#3f4a66', shoes: '#fbf6ee', apron: '#fbf3e4', detail: true, build: 'a',
+    pants: tee ? '#34507e' : '#3f4a66', shoes: '#fbf6ee', apron: tee ? null : '#fbf3e4', detail: true, build: tee ? 'b' : 'a',
+    tee, glasses: !!founder.glasses, necklace: tee, watch: tee, bottle: tee,
   };
 }
 
