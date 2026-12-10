@@ -5,7 +5,7 @@
 // watch, and holds a bubble bottle while standing idle.
 
 import * as THREE from 'three';
-import { mat, sphere, cyl, box, at, PAL, compactChildren } from './kit.js';
+import { mat, sphere, cyl, box, at, PAL, compactChildren, contactShadow } from './kit.js';
 import { FOUNDER_OPTIONS, FOUNDER_MODEL } from '../data.js';
 import { createModelCharacter } from './modelChar.js';
 
@@ -153,6 +153,7 @@ export function createCharacter(opts = {}) {
   const root = new THREE.Group();
   const body = new THREE.Group(); // bobs and leans
   root.add(body);
+  root.add(contactShadow());
   const skin = mat(o.skin, { roughness: 0.62, envMapIntensity: 0.35 });
   const top = mat(o.top, { roughness: 0.82 });
   const topDark = mat(shade(o.top, 0.86), { roughness: 0.82 });

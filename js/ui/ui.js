@@ -510,7 +510,7 @@ export class GameUI {
   toast(ico, title, sub = '', kind = '') {
     const n = el(`<div class="toast ${kind}"><span class="ico">${ico}</span><div>${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`);
     this.toasts.append(n);
-    while (this.toasts.children.length > 4) this.toasts.firstElementChild.remove();
+    while (this.toasts.children.length > 3) this.toasts.firstElementChild.remove();
     setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 320); }, 3800);
   }
   dayCard(sum) {

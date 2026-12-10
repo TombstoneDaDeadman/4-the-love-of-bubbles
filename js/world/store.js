@@ -3,7 +3,7 @@
 // online packing carry on. Presentation only: reads sim state, never changes it.
 
 import * as THREE from 'three';
-import { mat, PAL, box, cyl, sphere, at, group, productMesh, cardboardBox, crate, plant, woodFloorTexture, signTexture, screenTexture, wallTexture, groundTexture, sprites, sprite, compactStatic, disposeMerged } from './kit.js';
+import { mat, PAL, box, cyl, sphere, at, group, productMesh, cardboardBox, crate, plant, woodFloorTexture, signTexture, screenTexture, wallTexture, groundTexture, sprites, sprite, bubble, compactStatic, disposeMerged } from './kit.js';
 import { createCharacter, createFounder, HELPER_LOOK } from './character.js';
 import { HomeWorld } from './home.js';
 import { INGREDIENTS, INGREDIENT_ORDER, PRODUCTS, SCENTS, STORE_POINTS, STORE_GRID, STORE_ROWS, FURNITURE, DAY_LENGTH, PEOPLE, STORE_FIXED, STORE_RESERVED, LOCATIONS } from '../data.js';
@@ -650,7 +650,7 @@ export class StoreWorld {
   _buildBubbles() {
     this.bubbles = [];
     for (let i = 0; i < 18; i++) {
-      const b = sprite(sprites().bubble, 0.12, { opacity: 0.9 });
+      const b = bubble(0.12);
       b.userData = { x: -6 + ((i * 2.7) % 12), z: -1.6 + ((i * 1.9) % 6.8), y: (i * 0.37) % 2.6, sp: 0.1 + (i % 5) * 0.035, ph: i, size: 0.1 + (i % 4) * 0.035 };
       this.fx3d.add(b); this.bubbles.push(b);
     }
@@ -663,7 +663,7 @@ export class StoreWorld {
     const S = sprites();
     const tint = { spark: ['#ffe9a8', '#ffd0dc', '#ffffff'], coin: ['#ffffff'], bubble: ['#ffffff'] }[kind];
     for (let i = 0; i < count; i++) {
-      const p = sprite(S[kind], 0.12, { color: tint[i % tint.length], blending: kind === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const p = kind === 'bubble' ? bubble(0.12, true) : sprite(S[kind], 0.12, { color: tint[i % tint.length], blending: kind === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending });
       const ang = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 0.9;
       p.position.set(a.x, a.y - 0.45, a.z);
       p.userData = { vx: Math.cos(ang) * sp, vy: 1.4 + Math.random() * 1.3, vz: Math.sin(ang) * sp, life: 0, max: 0.8 + Math.random() * 0.5, size: kind === 'coin' ? 0.17 : 0.09 + Math.random() * 0.12, grav: kind === 'bubble' ? -0.4 : 3.2, rot: (Math.random() - 0.5) * 6 };
@@ -826,9 +826,9 @@ export class StoreWorld {
     const warm = Math.pow(Math.abs(day - 0.45) * 1.9, 2);
     const sun = this.engine.sun;
     sun.color.setRGB(1, 0.95 - warm * 0.2, 0.86 - warm * 0.42);
-    sun.intensity = 2.6 - warm * 1.1;
+    sun.intensity = 2.9 - warm * 1.2;
     sun.position.set(-7 + day * 12, 11 - warm * 4, 8);
-    this.engine.hemi.intensity = 0.56 - warm * 0.17;
+    this.engine.hemi.intensity = 0.47 - warm * 0.15;
     this.shopLight.intensity = 6 + warm * 12;
     this.backLight.intensity = 3 + warm * 4;
     for (const p of this.pendants) p.material.opacity = 0.16 + warm * 0.4;
