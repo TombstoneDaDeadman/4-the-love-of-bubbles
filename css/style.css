@@ -187,7 +187,7 @@ h1, h2, h3, p { margin: 0; }
 .hint { position: absolute; top: calc(var(--hud-h) + 26px); left: calc(var(--nav-w) + 24px); font-size: 11.5px; font-weight: 800; color: var(--ink-soft); background: rgba(255, 253, 248, .8); padding: 6px 10px; border-radius: 10px; transition: opacity .6s; max-width: 190px; }
 
 /* ---- Toasts ---- */
-.toasts { position: absolute; top: calc(var(--hud-h) + 22px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none !important; z-index: 20; }
+.toasts { position: absolute; top: calc(var(--hud-h) + 22px); right: calc(var(--orders-w) + 22px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none !important; z-index: 20; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 9px 15px 9px 11px; border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); font-weight: 800; font-size: 13.5px; animation: toastin .3s cubic-bezier(.2, .9, .3, 1.4); max-width: 430px; border-left: 5px solid var(--teal); }
 .toast.good { border-left-color: var(--green); } .toast.bad { border-left-color: var(--red); } .toast.gold { border-left-color: var(--gold); }
 .toast.out { opacity: 0; transform: translateY(-8px); transition: all .3s; }
@@ -282,6 +282,7 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: v
   .nav { flex-direction: row; width: auto; right: 10px; overflow-x: auto; }
   .nav button { min-width: 56px; }
   .clock .time, .stat.profit { display: none; }
+  .toasts { right: 50%; transform: translateX(50%); align-items: center; }
 }
 
 /* ==== Visual polish layer ================================================== */

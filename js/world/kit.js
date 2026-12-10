@@ -204,7 +204,9 @@ export function outsideTexture() {
 export function groundTexture() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = g.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w / 2);
-    r.addColorStop(0, 'rgba(226,206,180,1)'); r.addColorStop(0.5, 'rgba(238,221,200,1)'); r.addColorStop(1, 'rgba(247,231,218,0)');
+    // a soft sage lawn under the building that melts into the sky colour at the edges,
+    // so the room reads as an object instead of sitting on more beige
+    r.addColorStop(0, 'rgba(196,214,170,1)'); r.addColorStop(0.42, 'rgba(208,222,184,1)'); r.addColorStop(0.72, 'rgba(232,226,200,0.85)'); r.addColorStop(1, 'rgba(247,231,218,0)');
     g.fillStyle = r; g.fillRect(0, 0, w, h);
   });
 }
@@ -248,6 +250,102 @@ export function sprites() {
   };
   return spriteSet;
 }
+// ---- Soap bubbles ------------------------------------------------------------
+// Real-looking bubbles: clear in the middle, with a thin-film rainbow that gathers at the
+// rim (where a soap film is seen edge-on) and a bright window highlight. A small custom
+// shader so it looks the same on every GPU and in both graphics modes; the rainbow drifts
+// as the bubble rises because the film colour follows its height.
+// Size works like the old sprites: scale = diameter in metres.
+const bubbleGeo = new THREE.SphereGeometry(0.5, 28, 18);
+let bubbleMat = null;
+export function bubbleMaterial() {
+  if (!bubbleMat) {
+    bubbleMat = new THREE.ShaderMaterial({
+      uniforms: { uOpacity: { value: 1 } },
+      transparent: true, depthWrite: false,
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV; varying float vH;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec4 mv = viewMatrix * wp;
+          vN = normalize(normalMatrix * normal);
+          vV = normalize(-mv.xyz);
+          vH = wp.y + wp.x * 0.35;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vN; varying vec3 vV; varying float vH;
+        void main() {
+          vec3 n = normalize(vN), v = normalize(vV);
+          float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+          float rim = pow(1.0 - ndv, 2.2);
+          float h = ndv * 1.6 + vH * 0.9 + n.y * 0.35;
+          vec3 film = 0.55 + 0.45 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)));
+          vec3 col = mix(vec3(1.0), film, 0.95);
+          // a soft window reflection up and to the left, and a faint one bottom right
+          float hi = pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 70.0);
+          float lo = pow(max(dot(n, normalize(vec3(0.5, -0.5, 0.7))), 0.0), 40.0) * 0.35;
+          float a = clamp(0.05 + rim * 0.95 + hi + lo, 0.0, 1.0);
+          gl_FragColor = vec4(mix(col, vec3(1.0), clamp((hi + lo) * 1.5, 0.0, 1.0)), a * uOpacity);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+  }
+  return bubbleMat;
+}
+// own = true gives the bubble its own material so it can fade out on its own (bursts).
+// material.opacity is wired to the shader so the existing particle fade keeps working.
+export function bubble(size = 0.12, own = false) {
+  const material = own ? bubbleMaterial().clone() : bubbleMaterial();
+  if (own) Object.defineProperty(material, 'opacity', { get() { return this.uniforms.uOpacity.value; }, set(v) { this.uniforms.uOpacity.value = v; }, configurable: true });
+  const m = new THREE.Mesh(bubbleGeo, material);
+  m.scale.setScalar(size);
+  m.renderOrder = 2;
+  m.raycast = () => {};
+  return m;
+}
+
+// ---- Contact shadows ----------------------------------------------------------
+// A soft dark disc on the floor under a character so people sit on the floor and stand
+// out at the default zoom, even where the sun's shadow falls behind them.
+// It multiplies what is under it (white = no change) rather than painting brown over it.
+// Detailed graphics blend in bright HDR light before tone mapping, whose soft shoulder hides
+// mild darkening, so that mode gets a deeper disc; simple mode blends after tone mapping.
+// Shared by everyone; the engine switches it with the graphics setting.
+let blobMat = null;
+const blobGeo = new THREE.PlaneGeometry(1, 1);
+const blobTex = {};
+let blobQuality = 'high';
+function blobTexture(q) {
+  if (!blobTex[q]) {
+    const [c0, c1, c2] = q === 'high' ? [104, 136, 206] : [172, 194, 234];
+    blobTex[q] = canvasTex(128, 128, (g) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
+      const r = g.createRadialGradient(64, 64, 0, 64, 64, 63);
+      // slightly cool, so multiplying the warm wood floor doesn't turn it orange
+      r.addColorStop(0, `rgb(${c0},${c0 + 4},${c0 + 10})`); r.addColorStop(0.45, `rgb(${c1},${c1 + 3},${c1 + 7})`); r.addColorStop(0.75, `rgb(${c2},${c2 + 1},${c2 + 3})`); r.addColorStop(1, 'rgb(255,255,255)');
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    });
+  }
+  return blobTex[q];
+}
+export function setContactShadowQuality(q) {
+  blobQuality = q === 'high' ? 'high' : 'low';
+  if (blobMat) { blobMat.map = blobTexture(blobQuality); blobMat.needsUpdate = true; }
+}
+export function contactShadow(size = 0.9) {
+  if (!blobMat) blobMat = new THREE.MeshBasicMaterial({ map: blobTexture(blobQuality), blending: THREE.MultiplyBlending, transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new THREE.Mesh(blobGeo, blobMat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.026; // above rugs and floor decals
+  m.scale.setScalar(size);
+  m.renderOrder = 1;
+  m.raycast = () => {};
+  return m;
+}
+
 export function sprite(tex, size = 0.2, opts = {}) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, ...opts }));
   s.scale.set(size, size, size);

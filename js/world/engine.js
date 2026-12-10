@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { setContactShadowQuality } from './kit.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -21,6 +22,10 @@ export class Engine {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     this.renderer = renderer;
+    // A gentle colour grade: a little more saturation and contrast so the pastel palette
+    // doesn't wash into one beige. A CSS filter on the canvas alone is GPU-composited, works
+    // the same in both graphics modes and leaves the interface untouched.
+    canvas.style.filter = 'saturate(1.14) contrast(1.05)';
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#f7e7da');
@@ -83,12 +88,13 @@ export class Engine {
       composer.addPass(new OutputPass());
       this.composer = composer; this.ao = ao;
     } catch (e) {
-      this.composer = null; this.quality = 'low';
+      this.composer = null; this.quality = 'low'; setContactShadowQuality('low');
     }
   }
 
   setQuality(q) {
     this.quality = this.composer ? q : 'low';
+    setContactShadowQuality(this.quality);
     this.resize();
   }
 

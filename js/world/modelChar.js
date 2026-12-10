@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createPoser, bubbleBottle } from './character.js';
+import { contactShadow } from './kit.js';
 
 export const MODEL_DIR = 'models/';
 const ANIMS = ['idle', 'walk', 'carry', 'work', 'reach', 'wave', 'cheer'];
@@ -258,6 +259,7 @@ export function createModelCharacter({ name = 'founder', fallback, yaw = 0, scal
     holder.scale.setScalar(scale);
     root.remove(fallback.root);
     root.add(holder);
+    root.add(contactShadow(0.95 * scale));
     hands.visible = true;
     const rigBones = !Object.keys(m.clips).length && findRig(model);
     if (rigBones) {
